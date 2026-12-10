@@ -337,6 +337,7 @@ button:focus-visible {
 }
 
 /* Result Section */
+.section-top-row,
 .result-header {
   display: flex;
   align-items: flex-start;
@@ -344,6 +345,115 @@ button:focus-visible {
   gap: 1rem;
   flex-wrap: wrap;
   margin-bottom: 1rem;
+}
+
+.header-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.batch-bar {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 1rem;
+}
+
+.batch-summary {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 0.5rem;
+}
+
+.batch-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.batch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: #fff;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  padding: 0.25rem 0.45rem;
+  font-size: 0.84rem;
+}
+
+.batch-chip.is-selected {
+  border-color: var(--primary);
+  background: #eef4ff;
+}
+
+.batch-chip-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: transparent;
+  border: 0;
+  padding: 0.15rem 0.2rem;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.batch-chip-thumb {
+  width: 34px;
+  height: 22px;
+  object-fit: cover;
+  border: 1px solid #333;
+  border-radius: 2px;
+}
+
+.batch-chip-remove {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.batch-chip-remove:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.preview-pages-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: min(100%, 620px);
+}
+
+.preview-page-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 0.35rem;
+}
+
+.preview-a4-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.preview-sheets-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.25rem;
+  width: 100%;
 }
 
 .preview-tabs {

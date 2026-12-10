@@ -4,6 +4,7 @@ import { PDFDocument, rgb, degrees } from 'pdf-lib';
 const MM_TO_PT = 72 / 25.4;
 const CARD_W = 85.6 * MM_TO_PT;
 const CARD_H = 54.0 * MM_TO_PT;
+const A4_CARDS_PER_PAGE = 4;
 
 // Reference eAadhaar coordinates on a 612 x 792 pt (Letter) page (top-down for mupdf)
 const REF_W = 612;
@@ -29,6 +30,13 @@ function getScaledBoxes(pageWidth, pageHeight) {
       top: pageHeight - BACK_REF.y0 * sy,
     },
   };
+}
+
+function normalizeCardsInput(cardsOrBytes) {
+  if (cardsOrBytes instanceof Uint8Array) {
+    return [{ decryptedBytes: cardsOrBytes }];
+  }
+  return cardsOrBytes;
 }
 
 /**
@@ -60,7 +68,7 @@ export async function unlockAndExtract(fileBytes, password) {
 
   // Render page 0 at 300 DPI to crop crisp PNG previews & PNG downloads
   const page = doc.loadPage(0);
-  const bounds = page.getBounds(); // [x0, y0, x1, y1]
+  const bounds = page.getBounds();
   const pageW = bounds[2] - bounds[0];
   const pageH = bounds[3] - bounds[1];
 
@@ -75,7 +83,7 @@ export async function unlockAndExtract(fileBytes, password) {
 
   const fullW = pixmap.getWidth();
   const fullH = pixmap.getHeight();
-  const pixels = pixmap.getPixels(); // RGB bytes (3 bytes per pixel)
+  const pixels = pixmap.getPixels();
 
   const sx = pageW / REF_W;
   const sy = pageH / REF_H;
@@ -129,7 +137,7 @@ async function cropRgbToPngBlob(rgbPixels, fullW, fullH, rect) {
 
   ctx.putImageData(imgData, 0, 0);
 
-  // Add crisp 1px black border around all 4 sides of the PNG
+  // Crisp black border around all 4 sides
   ctx.strokeStyle = '#000000';
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, w - 2, h - 2);
@@ -162,121 +170,133 @@ function drawCardBorder(page, x, y, w, h) {
 }
 
 /**
- * Pure-vector A4 PDF: Front + Back at top of page (85.6 x 54 mm),
- * 4 mm gap + vertical dotted fold line, leaving the rest of A4 reusable.
+ * Pure-vector A4 PDF:
+ * Up to 4 cards per A4 page (85.6 x 54 mm, 4 mm horizontal gap + dotted fold line,
+ * 10 mm vertical gap between rows for comfortable cutting). Automatically adds
+ * Page 2, Page 3, etc. when more than 4 cards are added.
  */
-export async function buildA4Pdf(decryptedBytes) {
+export async function buildA4Pdf(cardsOrBytes) {
+  const cards = normalizeCardsInput(cardsOrBytes);
   const outDoc = await PDFDocument.create();
   const a4W = 210 * MM_TO_PT;
   const a4H = 297 * MM_TO_PT;
-  const page = outDoc.addPage([a4W, a4H]);
-
-  const { frontEmbed, backEmbed } = await embedCardPair(decryptedBytes, outDoc);
 
   const gapX = 4 * MM_TO_PT;
+  const gapY = 10 * MM_TO_PT;
   const marginX = (a4W - (2 * CARD_W + gapX)) / 2;
   const topMargin = 10 * MM_TO_PT;
-  const y = a4H - topMargin - CARD_H;
-
   const frontX = marginX;
   const backX = marginX + CARD_W + gapX;
-
-  page.drawPage(frontEmbed, { x: frontX, y, width: CARD_W, height: CARD_H });
-  page.drawPage(backEmbed, { x: backX, y, width: CARD_W, height: CARD_H });
-
-  drawCardBorder(page, frontX, y, CARD_W, CARD_H);
-  drawCardBorder(page, backX, y, CARD_W, CARD_H);
-
-  // Vertical dotted fold line
   const foldX = marginX + CARD_W + gapX / 2;
-  page.drawLine({
-    start: { x: foldX, y: y - 3 * MM_TO_PT },
-    end: { x: foldX, y: y + CARD_H + 3 * MM_TO_PT },
-    thickness: 0.7,
-    color: rgb(0.3, 0.3, 0.3),
-    dashArray: [2, 2],
-  });
+
+  let page = null;
+
+  for (let i = 0; i < cards.length; i++) {
+    const slotOnPage = i % A4_CARDS_PER_PAGE;
+    if (slotOnPage === 0) {
+      page = outDoc.addPage([a4W, a4H]);
+    }
+
+    const { frontEmbed, backEmbed } = await embedCardPair(cards[i].decryptedBytes, outDoc);
+    const y = a4H - topMargin - CARD_H - slotOnPage * (CARD_H + gapY);
+
+    page.drawPage(frontEmbed, { x: frontX, y, width: CARD_W, height: CARD_H });
+    page.drawPage(backEmbed, { x: backX, y, width: CARD_W, height: CARD_H });
+
+    drawCardBorder(page, frontX, y, CARD_W, CARD_H);
+    drawCardBorder(page, backX, y, CARD_W, CARD_H);
+
+    // Vertical dotted fold line
+    page.drawLine({
+      start: { x: foldX, y: y - 3 * MM_TO_PT },
+      end: { x: foldX, y: y + CARD_H + 3 * MM_TO_PT },
+      thickness: 0.7,
+      color: rgb(0.3, 0.3, 0.3),
+      dashArray: [2, 2],
+    });
+  }
 
   return outDoc.save();
 }
 
 /**
- * Pure-vector 4x6 PDF: Front upright on top, Back rotated 180 deg below,
- * 4 mm gap + horizontal dotted fold line.
+ * Pure-vector 4x6 PDF:
+ * Adds 1 sheet (4" x 6" page) per card so all sheets can be printed in one shot.
+ * Front upright on top, Back rotated 180 deg below, 4 mm gap + dotted fold line.
  */
-export async function build4x6Pdf(decryptedBytes) {
+export async function build4x6Pdf(cardsOrBytes) {
+  const cards = normalizeCardsInput(cardsOrBytes);
   const outDoc = await PDFDocument.create();
   const pW = 4 * 72;
   const pH = 6 * 72;
-  const page = outDoc.addPage([pW, pH]);
-
-  const { frontEmbed, backEmbed } = await embedCardPair(decryptedBytes, outDoc);
 
   const marginX = (pW - CARD_W) / 2;
   const gapY = 4 * MM_TO_PT;
   const marginY = (pH - (2 * CARD_H + gapY)) / 2;
-
   const yBack = marginY;
   const yFront = marginY + CARD_H + gapY;
-
-  // Top card: Front upright
-  page.drawPage(frontEmbed, { x: marginX, y: yFront, width: CARD_W, height: CARD_H });
-
-  // Bottom card: Back rotated 180 degrees around (marginX + CARD_W, yBack + CARD_H)
-  page.drawPage(backEmbed, {
-    x: marginX + CARD_W,
-    y: yBack + CARD_H,
-    width: CARD_W,
-    height: CARD_H,
-    rotate: degrees(180),
-  });
-
-  drawCardBorder(page, marginX, yFront, CARD_W, CARD_H);
-  drawCardBorder(page, marginX, yBack, CARD_W, CARD_H);
-
-  // Horizontal dotted fold line
   const foldY = marginY + CARD_H + gapY / 2;
-  page.drawLine({
-    start: { x: marginX - 3 * MM_TO_PT, y: foldY },
-    end: { x: marginX + CARD_W + 3 * MM_TO_PT, y: foldY },
-    thickness: 0.7,
-    color: rgb(0.3, 0.3, 0.3),
-    dashArray: [2, 2],
-  });
+
+  for (let i = 0; i < cards.length; i++) {
+    const page = outDoc.addPage([pW, pH]);
+    const { frontEmbed, backEmbed } = await embedCardPair(cards[i].decryptedBytes, outDoc);
+
+    page.drawPage(frontEmbed, { x: marginX, y: yFront, width: CARD_W, height: CARD_H });
+    page.drawPage(backEmbed, {
+      x: marginX + CARD_W,
+      y: yBack + CARD_H,
+      width: CARD_W,
+      height: CARD_H,
+      rotate: degrees(180),
+    });
+
+    drawCardBorder(page, marginX, yFront, CARD_W, CARD_H);
+    drawCardBorder(page, marginX, yBack, CARD_W, CARD_H);
+
+    page.drawLine({
+      start: { x: marginX - 3 * MM_TO_PT, y: foldY },
+      end: { x: marginX + CARD_W + 3 * MM_TO_PT, y: foldY },
+      thickness: 0.7,
+      color: rgb(0.3, 0.3, 0.3),
+      dashArray: [2, 2],
+    });
+  }
 
   return outDoc.save();
 }
 
 /**
- * Pure-vector Card Area Only PDF (Front & Back side-by-side tightly cropped).
+ * Pure-vector Card Area Only PDF (1 tight page per card with Front & Back side-by-side).
  */
-export async function buildCardAreaPdf(decryptedBytes) {
+export async function buildCardAreaPdf(cardsOrBytes) {
+  const cards = normalizeCardsInput(cardsOrBytes);
   const outDoc = await PDFDocument.create();
   const gapX = 4 * MM_TO_PT;
   const pad = 4 * MM_TO_PT;
   const pageW = 2 * CARD_W + gapX + 2 * pad;
   const pageH = CARD_H + 2 * pad;
-  const page = outDoc.addPage([pageW, pageH]);
-
-  const { frontEmbed, backEmbed } = await embedCardPair(decryptedBytes, outDoc);
-
   const frontX = pad;
   const backX = pad + CARD_W + gapX;
-
-  page.drawPage(frontEmbed, { x: frontX, y: pad, width: CARD_W, height: CARD_H });
-  page.drawPage(backEmbed, { x: backX, y: pad, width: CARD_W, height: CARD_H });
-
-  drawCardBorder(page, frontX, pad, CARD_W, CARD_H);
-  drawCardBorder(page, backX, pad, CARD_W, CARD_H);
-
   const foldX = pad + CARD_W + gapX / 2;
-  page.drawLine({
-    start: { x: foldX, y: pad - 2 * MM_TO_PT },
-    end: { x: foldX, y: pad + CARD_H + 2 * MM_TO_PT },
-    thickness: 0.7,
-    color: rgb(0.3, 0.3, 0.3),
-    dashArray: [2, 2],
-  });
+
+  for (let i = 0; i < cards.length; i++) {
+    const page = outDoc.addPage([pageW, pageH]);
+    const { frontEmbed, backEmbed } = await embedCardPair(cards[i].decryptedBytes, outDoc);
+
+    page.drawPage(frontEmbed, { x: frontX, y: pad, width: CARD_W, height: CARD_H });
+    page.drawPage(backEmbed, { x: backX, y: pad, width: CARD_W, height: CARD_H });
+
+    drawCardBorder(page, frontX, pad, CARD_W, CARD_H);
+    drawCardBorder(page, backX, pad, CARD_W, CARD_H);
+
+    page.drawLine({
+      start: { x: foldX, y: pad - 2 * MM_TO_PT },
+      end: { x: foldX, y: pad + CARD_H + 2 * MM_TO_PT },
+      thickness: 0.7,
+      color: rgb(0.3, 0.3, 0.3),
+      dashArray: [2, 2],
+    });
+  }
 
   return outDoc.save();
 }
