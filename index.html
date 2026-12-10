@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Card Cutter Tool — eAadhaar Print &amp; Cut</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="container header-inner">
+        <div class="brand">
+          <span class="brand-badge" aria-hidden="true">CC</span>
+          <div>
+            <h1>Card Cutter Tool</h1>
+            <p class="subtitle">eAadhaar Cutter &bull; 100% Private &amp; Offline in Browser</p>
+          </div>
+        </div>
+        <span class="privacy-pill">No Upload &bull; Local Device Only</span>
+      </div>
+    </header>
+
+    <main class="container main-content">
+      <!-- Step 1: Upload & Password Form -->
+      <section id="upload-section" class="card-panel" aria-labelledby="upload-heading">
+        <h2 id="upload-heading">1. Select eAadhaar PDF &amp; Enter Password</h2>
+        <p class="panel-desc">
+          Your PDF is processed completely inside your browser. Nothing is sent to any server.
+        </p>
+
+        <form id="unlock-form" novalidate>
+          <div class="form-group">
+            <label for="pdf-file">eAadhaar PDF File <span aria-hidden="true">*</span></label>
+            <div id="drop-zone" class="drop-zone">
+              <input
+                type="file"
+                id="pdf-file"
+                name="pdfFile"
+                accept="application/pdf,.pdf"
+                required
+                data-error="file-error"
+              />
+              <div class="drop-zone-content">
+                <svg class="drop-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="12" y1="18" x2="12" y2="12" />
+                  <polyline points="9 15 12 12 15 15" />
+                </svg>
+                <p id="file-label-text" class="drop-title">
+                  Click to choose PDF or drag &amp; drop here
+                </p>
+                <p class="drop-sub">Supports standard UIDAI eAadhaar PDFs</p>
+              </div>
+            </div>
+            <div id="file-error" class="error-msg">
+              <span role="img" aria-label="Error">!</span> Please select an eAadhaar PDF file.
+            </div>
+          </div>
+
+          <div class="form-group" id="password-group">
+            <label for="pdf-password">PDF Password (Auto-Capitalized)</label>
+            <span id="password-hint" class="hint">
+              Usually first 4 letters of your name in CAPITALS + birth year (e.g. HARS2005). Leave blank if PDF has no password.
+            </span>
+            <div class="password-wrap">
+              <input
+                type="password"
+                id="pdf-password"
+                name="pdfPassword"
+                class="uppercase-input"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                enterkeyhint="done"
+                placeholder="E.G. HARS2005"
+                aria-describedby="password-hint"
+                data-error="password-error"
+              />
+              <button
+                type="button"
+                id="toggle-password"
+                class="icon-btn"
+                aria-pressed="false"
+                aria-label="Show password"
+              >
+                Show
+              </button>
+            </div>
+            <div id="password-error" class="error-msg">
+              <span role="img" aria-label="Error">!</span> <span id="password-error-text">Incorrect password. Please check and try again.</span>
+            </div>
+          </div>
+
+          <div id="global-error" class="alert-error" role="alert" hidden></div>
+
+          <button type="submit" id="unlock-btn" class="btn btn-primary btn-lg">
+            Unlock &amp; Cut Card
+          </button>
+        </form>
+      </section>
+
+      <!-- Step 2: Preview & 3 Main Actions + Restart -->
+      <section id="result-section" class="card-panel" aria-labelledby="result-heading" hidden>
+        <div class="result-header">
+          <div>
+            <h2 id="result-heading">2. Ready to Print or Download</h2>
+            <p class="panel-desc" id="result-file-info">
+              Pure vector PDF quality &bull; Standard lamination size (85.6 &times; 54 mm)
+            </p>
+          </div>
+          <button type="button" id="restart-btn" class="btn btn-outline">
+            &#8635; Start Over / New PDF
+          </button>
+        </div>
+
+        <!-- Preview Tabs -->
+        <div class="preview-tabs" role="tablist" aria-label="Layout preview">
+          <button type="button" role="tab" id="tab-a4" class="tab-btn is-active" aria-selected="true" data-preview="a4">
+            A4 Top-of-Page Preview
+          </button>
+          <button type="button" role="tab" id="tab-4x6" class="tab-btn" aria-selected="false" data-preview="4x6">
+            4&times;6 Foldable Preview
+          </button>
+        </div>
+
+        <div class="preview-stage">
+          <div id="preview-a4" class="preview-sheet preview-sheet-a4">
+            <div class="preview-a4-top">
+              <div class="preview-card-slot">
+                <img id="img-front-a4" alt="Aadhaar Front Card" />
+              </div>
+              <div class="fold-line-v" aria-hidden="true"></div>
+              <div class="preview-card-slot">
+                <img id="img-back-a4" alt="Aadhaar Back Card" />
+              </div>
+            </div>
+            <div class="preview-a4-rest" aria-hidden="true">
+              <span>Remaining A4 sheet stays blank for reuse</span>
+            </div>
+          </div>
+
+          <div id="preview-4x6" class="preview-sheet preview-sheet-4x6" hidden>
+            <div class="preview-card-slot">
+              <img id="img-front-4x6" alt="Aadhaar Front Card" />
+            </div>
+            <div class="fold-line-h" aria-hidden="true"></div>
+            <div class="preview-card-slot is-inverted">
+              <img id="img-back-4x6" alt="Aadhaar Back Card (Inverted for folding)" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 3 Primary Options Only: Print A4, Print 4x6, Download -->
+        <div class="action-bar">
+          <button type="button" id="btn-print-a4" class="btn btn-primary btn-action">
+            Print A4
+          </button>
+
+          <button type="button" id="btn-print-4x6" class="btn btn-primary btn-action">
+            Print 4&times;6
+          </button>
+
+          <div class="download-menu-wrap">
+            <button
+              type="button"
+              id="btn-download-menu"
+              class="btn btn-secondary btn-action"
+              aria-expanded="false"
+              aria-controls="download-dropdown"
+            >
+              Download &#9662;
+            </button>
+
+            <div id="download-dropdown" class="dropdown-menu" hidden>
+              <button type="button" class="dropdown-item" data-dl="a4-pdf">
+                <strong>A4 Sheet (PDF)</strong>
+                <span>Top of A4, 4 mm gap &amp; fold line</span>
+              </button>
+              <button type="button" class="dropdown-item" data-dl="4x6-pdf">
+                <strong>4&times;6 Sheet (PDF)</strong>
+                <span>Front top + inverted Back below</span>
+              </button>
+              <button type="button" class="dropdown-item" data-dl="card-area-pdf">
+                <strong>Card Area Only — Both (PDF)</strong>
+                <span>Just the trimmed Front &amp; Back</span>
+              </button>
+              <hr class="dropdown-sep" />
+              <button type="button" class="dropdown-item" data-dl="front-pdf">
+                <strong>Front Card Only (PDF)</strong>
+                <span>85.6 &times; 54 mm vector PDF</span>
+              </button>
+              <button type="button" class="dropdown-item" data-dl="back-pdf">
+                <strong>Back Card Only (PDF)</strong>
+                <span>85.6 &times; 54 mm vector PDF</span>
+              </button>
+              <hr class="dropdown-sep" />
+              <button type="button" class="dropdown-item" data-dl="front-png">
+                <strong>Front Card (PNG Image)</strong>
+                <span>High-res 300 DPI</span>
+              </button>
+              <button type="button" class="dropdown-item" data-dl="back-png">
+                <strong>Back Card (PNG Image)</strong>
+                <span>High-res 300 DPI</span>
+              </button>
+              <button type="button" class="dropdown-item" data-dl="both-png">
+                <strong>Both Cards (Front + Back PNG)</strong>
+                <span>Downloads both high-res images</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="live-announcer" class="visually-hidden" aria-live="polite"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.DS_Store
+practice_*.pdf
+practice_*.png
+*.log
