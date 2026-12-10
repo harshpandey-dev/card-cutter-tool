@@ -210,6 +210,7 @@ unlockForm.addEventListener('submit', async (e) => {
     state.cards.push({
       id,
       baseName,
+      copies: 1,
       decryptedBytes: result.decryptedBytes,
       frontPngBlob: result.frontPngBlob,
       backPngBlob: result.backPngBlob,
@@ -238,12 +239,24 @@ unlockForm.addEventListener('submit', async (e) => {
   }
 });
 
+function expandCards() {
+  const expanded = [];
+  for (const card of state.cards) {
+    const n = Math.max(1, card.copies || 1);
+    for (let k = 0; k < n; k++) {
+      expanded.push(card);
+    }
+  }
+  return expanded;
+}
+
 // Render Batch Queue Chips + Multi-Page A4 & Multi-Sheet 4x6 Previews
 function renderBatchAndPreviews() {
-  const count = state.cards.length;
+  const expandedCards = expandCards();
+  const count = expandedCards.length;
   const a4Pages = Math.max(1, Math.ceil(count / A4_PER_PAGE));
 
-  batchSummary.textContent = `${count} ${count === 1 ? 'card' : 'cards'} added \u2022 ${a4Pages} A4 ${a4Pages === 1 ? 'page' : 'pages'} / ${count} 4\u00d76 ${count === 1 ? 'sheet' : 'sheets'}`;
+  batchSummary.textContent = `${count} ${count === 1 ? 'card' : 'cards'} total \u2022 ${a4Pages} A4 ${a4Pages === 1 ? 'page' : 'pages'} / ${count} 4\u00d76 ${count === 1 ? 'sheet' : 'sheets'}`;
 
   // Chips
   batchList.replaceChildren();
@@ -270,6 +283,46 @@ function renderBatchAndPreviews() {
       renderBatchAndPreviews();
     });
 
+    // Copies stepper (- 1 +)
+    const stepper = document.createElement('div');
+    stepper.className = 'copies-stepper';
+    stepper.setAttribute('aria-label', `Copies for ${card.baseName}`);
+
+    const decBtn = document.createElement('button');
+    decBtn.type = 'button';
+    decBtn.className = 'copies-btn';
+    decBtn.textContent = '\u2212';
+    decBtn.title = 'Decrease copies';
+    decBtn.setAttribute('aria-label', `Decrease copies of ${card.baseName}`);
+    decBtn.disabled = card.copies <= 1;
+    decBtn.addEventListener('click', () => {
+      if (card.copies > 1) {
+        card.copies -= 1;
+        renderBatchAndPreviews();
+      }
+    });
+
+    const countSpan = document.createElement('span');
+    countSpan.className = 'copies-count';
+    countSpan.textContent = `${card.copies}\u00d7`;
+    countSpan.title = `${card.copies} ${card.copies === 1 ? 'copy' : 'copies'}`;
+
+    const incBtn = document.createElement('button');
+    incBtn.type = 'button';
+    incBtn.className = 'copies-btn';
+    incBtn.textContent = '+';
+    incBtn.title = 'Add another copy of this card';
+    incBtn.setAttribute('aria-label', `Increase copies of ${card.baseName}`);
+    incBtn.disabled = card.copies >= 20;
+    incBtn.addEventListener('click', () => {
+      if (card.copies < 20) {
+        card.copies += 1;
+        renderBatchAndPreviews();
+      }
+    });
+
+    stepper.append(decBtn, countSpan, incBtn);
+
     const removeBtn = document.createElement('button');
     removeBtn.type = 'button';
     removeBtn.className = 'batch-chip-remove';
@@ -277,7 +330,7 @@ function renderBatchAndPreviews() {
     removeBtn.textContent = '\u00d7';
     removeBtn.addEventListener('click', () => removeCard(card.id));
 
-    chip.append(selectBtn, removeBtn);
+    chip.append(selectBtn, stepper, removeBtn);
     batchList.append(chip);
   });
 
@@ -296,7 +349,7 @@ function renderBatchAndPreviews() {
     const rows = document.createElement('div');
     rows.className = 'preview-a4-rows';
 
-    const slice = state.cards.slice(p * A4_PER_PAGE, (p + 1) * A4_PER_PAGE);
+    const slice = expandedCards.slice(p * A4_PER_PAGE, (p + 1) * A4_PER_PAGE);
     slice.forEach((card) => {
       const row = document.createElement('div');
       row.className = 'preview-a4-top';
@@ -341,7 +394,7 @@ function renderBatchAndPreviews() {
 
   // 4x6 Multi-Sheet Preview (1 sheet per card)
   preview4x6.replaceChildren();
-  state.cards.forEach((card, idx) => {
+  expandedCards.forEach((card, idx) => {
     const sheetWrap = document.createElement('div');
 
     const sheetLabel = document.createElement('div');
@@ -460,13 +513,13 @@ async function printPdfBytes(pdfBytes, triggerBtn, originalLabel) {
 
 btnPrintA4.addEventListener('click', async () => {
   if (state.cards.length === 0) return;
-  const pdfBytes = await buildA4Pdf(state.cards);
+  const pdfBytes = await buildA4Pdf(expandCards());
   await printPdfBytes(pdfBytes, btnPrintA4, 'Print A4');
 });
 
 btnPrint4x6.addEventListener('click', async () => {
   if (state.cards.length === 0) return;
-  const pdfBytes = await build4x6Pdf(state.cards);
+  const pdfBytes = await build4x6Pdf(expandCards());
   await printPdfBytes(pdfBytes, btnPrint4x6, 'Print 4\u00d76');
 });
 
@@ -516,17 +569,18 @@ downloadDropdown.addEventListener('click', async (e) => {
   const type = item.dataset.dl;
   setDropdownOpen(false);
 
+  const expanded = expandCards();
   const selected = getSelectedCard();
-  const batchPrefix = state.cards.length > 1 ? `aadhaar_batch_${state.cards.length}` : selected.baseName;
+  const batchPrefix = expanded.length > 1 ? `aadhaar_batch_${expanded.length}` : selected.baseName;
 
   if (type === 'a4-pdf') {
-    const bytes = await buildA4Pdf(state.cards);
+    const bytes = await buildA4Pdf(expanded);
     triggerDownload(new Blob([bytes], { type: 'application/pdf' }), `${batchPrefix}_A4.pdf`);
   } else if (type === '4x6-pdf') {
-    const bytes = await build4x6Pdf(state.cards);
+    const bytes = await build4x6Pdf(expanded);
     triggerDownload(new Blob([bytes], { type: 'application/pdf' }), `${batchPrefix}_4x6.pdf`);
   } else if (type === 'card-area-pdf') {
-    const bytes = await buildCardAreaPdf(state.cards);
+    const bytes = await buildCardAreaPdf(expanded);
     triggerDownload(new Blob([bytes], { type: 'application/pdf' }), `${batchPrefix}_card_area.pdf`);
   } else if (type === 'front-pdf') {
     const bytes = await buildSingleCardPdf(selected.decryptedBytes, 'front');
